@@ -1,0 +1,28 @@
+[paths]
+data_dir      = "./data/"
+metadata_file = "metadata.json"
+train_data    = "train_dataset.npy"
+valid_data    = "valid_dataset.npy"
+output_dir    = "restart_run"
+
+[model]
+output_size       = 14
+branch_input_size = 21
+trunk_input_size  = 1
+latent_size       = 32
+branch_size       = 32 
+branch_layers     = 2
+trunk_size        = 32 
+trunk_layers      = 2
+activation        = 'gelu'
+
+[training]
+model_checkpoint     = "test_run/checkpoints/current_model/model.pt"
+optimizer_checkpoint = "test_run/checkpoints/current_model/optimizer.pt"
+variant       = 'adaptive_step'
+learning_rate = 4.6555e-4
+weight_decay  = 1.7190e-3
+batch_size    = 512
+num_epochs    = 2
+validators    = ['OneStep']
+primary_loss  = 'one_step_loss'

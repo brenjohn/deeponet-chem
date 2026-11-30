@@ -62,90 +62,52 @@ class TestTrainingIntegration(unittest.TestCase):
     def tearDown(self):
         os.chdir('..')
         self.temp_dir.cleanup()
+        
+        
+    def _run_smoketest(self, config_file):
+        with open(config_file, 'rb') as file:
+            config = tomllib.load(file)
+            paths  = config['paths']
+        
+        start_training_run(config_file)
+        
+        # Assertions to verify correct execution and checkpoint creation.
+        checkpoint_path = Path(paths['output_dir']) / 'checkpoints'
+        self.assertTrue(
+            checkpoint_path.exists(),
+            "Checkpoints root directory was not created."
+        )
+        
+        checkpoint_dirs = list(checkpoint_path.glob('best_model_*'))
+        self.assertTrue(
+            len(checkpoint_dirs) > 0,
+            "No checkpoint subdirectories found."
+        )
+        
     
     
     def test_fixed_step_training(self):
         """Smoke test to run a couple of epochs with mock data."""
         
-        with open('../examples/fixed_step_config.toml', 'rb') as file:
-            config = tomllib.load(file)
-            
-        # Run training loop.
-        paths     = config['paths']
-        model_cfg = config['model']
-        train_cfg = config['training']
-        start_training_run(paths, model_cfg, train_cfg)
+        # Test training.
+        config_file = Path('../examples/fixed_step_config.toml')
+        self._run_smoketest(config_file)
         
-        # Assertions to verify correct execution and checkpoint creation.
-        checkpoint_path = Path(paths['checkpoints'])
-        self.assertTrue(
-            checkpoint_path.exists(),
-            "Checkpoints root directory was not created."
-        )
-        
-        checkpoint_dirs = list(checkpoint_path.glob('best_model_*'))
-        self.assertTrue(
-            len(checkpoint_dirs) > 0,
-            "No checkpoint subdirectories found."
-        )
-        
-        # Test restarting from a checkpoint.
-        restart_checkpoint_path = Path("restart_checkpoint")
-        checkpoint_path = checkpoint_dirs[0]
-        train_cfg = train_cfg | {
-            'model_checkpoint'     : checkpoint_path / 'model.pt',
-            'optimizer_checkpoint' : checkpoint_path / 'optimizer.pt'
-        }
-        paths['checkpoints'] = restart_checkpoint_path
-        start_training_run(paths, model_cfg, train_cfg)
-        
-        # Assert correct execution and checkpoint creation.
-        self.assertTrue(
-            restart_checkpoint_path.exists(),
-            "Restart checkpoint path was not created."
-        )
+        # Test restarting.
+        config_file = Path('../examples/fixed_step_restart_config.toml')
+        self._run_smoketest(config_file)
         
         
     def test_adaptive_step_training(self):
         """Smoke test to run a couple of epochs with mock data."""
         
-        with open('../examples/adaptive_step_config.toml', 'rb') as file:
-            config = tomllib.load(file)
+        # Test training.
+        config_file = Path('../examples/adaptive_step_config.toml')
+        self._run_smoketest(config_file)
         
-        # Run training loop.
-        paths     = config['paths']
-        model_cfg = config['model']
-        train_cfg = config['training']
-        start_training_run(paths, model_cfg, train_cfg)
-        
-        # Assertions to verify correct execution and checkpoint creation.
-        checkpoint_path = Path(paths['checkpoints'])
-        self.assertTrue(
-            checkpoint_path.exists(),
-            "Checkpoints root directory was not created."
-        )
-        
-        checkpoint_dirs = list(checkpoint_path.glob('best_model_*'))
-        self.assertTrue(
-            len(checkpoint_dirs) > 0,
-            "No checkpoint subdirectories found."
-        )
-        
-        # Test restarting from a checkpoint.
-        restart_checkpoint_path = Path("restart_checkpoint")
-        checkpoint_path = checkpoint_dirs[0]
-        train_cfg = train_cfg | {
-            'model_checkpoint'     : checkpoint_path / 'model.pt',
-            'optimizer_checkpoint' : checkpoint_path / 'optimizer.pt'
-        }
-        paths['checkpoints'] = restart_checkpoint_path
-        start_training_run(paths, model_cfg, train_cfg)
-        
-        # Assert correct execution and checkpoint creation.
-        self.assertTrue(
-            restart_checkpoint_path.exists(),
-            "Restart checkpoint path was not created."
-        )
+        # Test restarting.
+        config_file = Path('../examples/adaptive_step_restart_config.toml')
+        self._run_smoketest(config_file)
         
         
     def test_hpo(self):

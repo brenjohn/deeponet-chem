@@ -7,6 +7,8 @@ Created on Wed Oct  7 15:31:42 2026
 """
 
 import json
+import shutil
+import tomllib
 from pathlib import Path
 
 import torch
@@ -132,15 +134,35 @@ def setup_trainer(paths, model_cfg, train_cfg):
 
 
 
-def start_training_run(paths, model_cfg, train_cfg):
+def start_training_run(cfg_file):
     """
     """
+    paths, model_cfg, train_cfg, checkpoint_dir = load_run_config(cfg_file)
     trainer = setup_trainer(paths, model_cfg, train_cfg)
 
-    out_dir = Path(paths.get("output_dir", "."))
-    save_path = out_dir / paths.get("checkpoints", "./checkpoints")
     print(f"Starting training for {train_cfg['num_epochs']} epochs...")
     trainer.run(
         num_epochs = train_cfg["num_epochs"], 
-        save_path  = Path(save_path)
+        save_path  = checkpoint_dir
     )
+
+
+
+def load_run_config(cfg_file):
+    """Reads the training config file, creates the output directory, copies
+    the config file and returns its contents.
+    """
+    with open(cfg_file, "rb") as f:
+        cfg = tomllib.load(f)
+        
+    paths     = cfg["paths"]
+    model_cfg = cfg["model"]
+    train_cfg = cfg["training"]
+        
+    out_dir = Path(paths.get("output_dir", "."))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(cfg_file, out_dir / 'config_used.toml')
+    
+    checkpoint_dir = out_dir / "checkpoints"
+    return paths, model_cfg, train_cfg, Path(checkpoint_dir)
+    

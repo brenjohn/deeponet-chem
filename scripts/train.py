@@ -6,7 +6,6 @@ Created on Wed Oct  7 11:13:30 2026
 @author: jbrennan
 """
 
-import tomllib
 import argparse
 
 from pathlib import Path
@@ -28,9 +27,5 @@ def parse_args():
 
 
 if __name__ == "__main__":
-    # Load TOML Configuration
     args = parse_args()
-    with open(args.config, "rb") as f:
-        cfg = tomllib.load(f)
-
-    start_training_run(cfg["paths"], cfg["model"], cfg["training"])
+    start_training_run(args.config)

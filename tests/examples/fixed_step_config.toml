@@ -3,7 +3,7 @@ data_dir      = "./data/"
 metadata_file = "metadata.json"
 train_data    = "train_dataset.npy"
 valid_data    = "valid_dataset.npy"
-checkpoints   = "best_model.pth"
+output_dir    = "test_run"
 
 [model]
 output_size       = 14
