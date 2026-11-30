@@ -23,5 +23,14 @@ learning_rate = 4.6555e-4
 weight_decay  = 1.7190e-3
 batch_size    = 128
 num_epochs    = 2
-validators    = ['Rollout']
-primary_loss  = 'rollout_average_loss'
+primary_loss  = 'full_rollout_average_loss'
+
+[[training.validators]]
+type = 'Rollout'
+name = 'full_rollout'
+
+[[training.validators]]
+type = 'Rollout'
+name = 'short_rollout'
+rollout_steps = 5
+max_samples = 30000

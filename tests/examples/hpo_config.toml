@@ -19,8 +19,11 @@ residual_offset   = 0
 [training]
 variant      = 'fixed_step'
 num_epochs   = 2
-validators   = ['Rollout']
-primary_loss = 'rollout_average_loss'
+primary_loss  = 'full_rollout_median_loss'
+
+[[training.validators]]
+type = 'Rollout'
+name = 'full_rollout'
 
 [search_space]
 activation    = { type = "categorical", choices = ["tanh", "gelu"] }

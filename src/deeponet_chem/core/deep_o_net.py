@@ -172,7 +172,7 @@ class DeepONet(nn.Module):
         config = checkpoint['config']
         # TODO: remove this, it was meant to be tempoary so old checkpoints
         # would load for comparison to new models.
-        config.setdefault('branch_final_activation', True)
+        config.setdefault('branch_out_act', True)
         model = cls(**config)
         model.load_state_dict(checkpoint['state_dict'])
         return model

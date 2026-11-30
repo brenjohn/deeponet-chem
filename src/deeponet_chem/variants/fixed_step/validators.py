@@ -7,7 +7,6 @@ Created on Sun Oct 11 17:16:36 2026
 """
 
 import torch
-import torch.nn as nn
 
 from torch.utils.data import DataLoader
 from .dataset import RolloutDataset
@@ -18,14 +17,27 @@ class RolloutValidator:
     """
     """
     
-    def __init__(self, valid_data_path, metadata):
+    def __init__(
+            self, 
+            valid_data_path, 
+            metadata,
+            name,
+            rollout_steps = 0,
+            **kwargs
+        ):
         self.valid_data_path = valid_data_path
-        self.metadata = metadata
+        self.metadata        = metadata
+        self.name            = name
+        
+        if rollout_steps:
+            self.rollout_steps = rollout_steps
+        else:
+            self.rollout_steps = metadata['num_hydro_steps']
 
         valid_dataset = RolloutDataset(
             dataset_path  = valid_data_path,
             metadata      = metadata,
-            rollout_steps = metadata['num_hydro_steps']
+            rollout_steps = self.rollout_steps
         )
         
         self.data_loader = DataLoader(
@@ -40,7 +52,7 @@ class RolloutValidator:
     def validate(self, model, device):
         """
         """
-        loss_monitor = LossMonitor(self.num_batches)
+        loss_monitor = LossMonitor(self.num_batches, self.name)
         
         with torch.no_grad():
             for batch in self.data_loader:
@@ -78,8 +90,9 @@ class LossMonitor:
     typical tracer.
     """
     
-    def __init__(self, num_batches):
+    def __init__(self, num_batches, name):
         self.num_batches  = num_batches
+        self.name         = name
         self.num_rollouts = 0
         self.curr_batch   = 0
         
@@ -99,6 +112,8 @@ class LossMonitor:
         self.running_l2 = self.running_l2 + ((y_pred - y_targ)**2).mean(dim=1)
         
         l_inf = torch.max(torch.abs(y_pred - y_targ)).item()
+        if l_inf != l_inf:      # NaN: a diverged rollout, count as infinite.
+            l_inf = float('inf')
         if l_inf > self.l_inf:
             self.l_inf = l_inf
     
@@ -119,18 +134,26 @@ class LossMonitor:
     def report(self):
         print('\r', end='')
         
-        losses  = torch.cat(self.rollout_losses).double()
+        losses = torch.cat(self.rollout_losses).double()
+        
+        # Diverged rollouts can give NaN/inf losses. torch.median and 
+        # torch.quantile return NaN if any element is NaN, so treat non-finite 
+        # losses as +inf, which sorts last and leaves the robust statistics of 
+        # the healthy tracers intact.
+        losses  = torch.nan_to_num(losses, nan=float('inf'))
         average = losses.mean().item()
         median  = losses.median().item()
-        p95     = torch.quantile(losses, 0.95).item()
+        p95     = torch.quantile(losses, 0.95, interpolation='higher').item()
         
-        valid_message  = f"[Rollout Loss: {average:.6e}]"
-        valid_message += f"[median: {median:.3e}][p95: {p95:.3e}]"
+        name = self.name
+        valid_message  = f"\n[{name} average: {average:.3e}]"
+        valid_message += f"[{name} median: {median:.3e}]"
+        valid_message += f"[{name} p95: {p95:.3e}]"
         valid_metadata = {
-            'rollout_average_loss' : average,
-            'rollout_median_loss'  : median,
-            'rollout_p95_loss'     : p95,
-            'rollout_max_loss'     : self.l_inf,
+            name + '_average_loss' : average,
+            name + '_median_loss'  : median,
+            name + '_p95_loss'     : p95,
+            name + '_max_loss'     : self.l_inf,
         }
         return valid_metadata, valid_message
 

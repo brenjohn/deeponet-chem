@@ -22,8 +22,10 @@ class FixedStepFactory:
         return RolloutDataset(data_path, metadata, rollout_steps)
     
     
-    def get_validator(self, name, valid_data, metadata):
-        return VALIDATORS[name](valid_data, metadata)
+    def get_validator(self, validator_cfg, valid_data, metadata):
+        validator_type = validator_cfg['type']
+        constructor = VALIDATORS[validator_type]
+        return constructor(valid_data, metadata, **validator_cfg)
     
     
     def get_loss_function(self):

@@ -59,9 +59,10 @@ def setup_validators(paths, train_cfg):
     with open(metadata_path, 'r') as file:
         metadata = json.load(file)
     
-    for name in train_cfg['validators']:
-        validator = variant_factory.get_validator(name, valid_data, metadata)
-        validators.append(validator)
+    for validator_cfg in train_cfg['validators']:
+        validators.append(
+            variant_factory.get_validator(validator_cfg, valid_data, metadata)
+        )
     
     return validators
 
