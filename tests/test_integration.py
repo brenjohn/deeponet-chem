@@ -6,7 +6,9 @@ Created on Sun Oct 11 11:04:42 2026
 @author: jbrennan
 """
 
+import argparse
 import os
+import sys
 import tomllib
 import shutil
 import tempfile
@@ -14,20 +16,48 @@ import unittest
 
 from pathlib import Path
 
+import optuna
+
 from deeponet_chem import start_hpo_study
 from deeponet_chem import start_training_run
 from deeponet_chem import generate_mock_dataset
 
 
 class TestTrainingIntegration(unittest.TestCase):
-    
-    @classmethod
-    def setUpClass(cls):
-        # TODO: get this to work.
-        # Use `SHOW_TEST_OUTPUT=1 python -m unittest` to show test std output.
-        cls.show_output = os.getenv('SHOW_TEST_OUTPUT', '0') == '1'
-    
-    
+
+    show_output = os.getenv('SHOW_TEST_OUTPUT') == '1'
+
+
+    def run(self, result=None):
+        """Buffer test output unless live progress is requested."""
+        
+        if result is None:
+            result = self.defaultTestResult()
+
+        # If user wants the output to be printed, run with the unittest result
+        # object as normal.
+        original_buffer = result.buffer
+        if self.show_output and not original_buffer:
+            return super().run(result)
+
+        # Suppress Optuna output. Note, Optuna keeps a reference to stderr 
+        # outside unittest's buffer, so we turn off those messages by setting 
+        # the verbosity to WARNING.
+        original_verbosity = optuna.logging.get_verbosity()
+        quiet_verbosity    = max(original_verbosity, optuna.logging.WARNING)
+        optuna.logging.set_verbosity(quiet_verbosity)
+        
+        # Buffer the test output to capture it and show it if a test fails.
+        result.buffer = True
+        try:
+            return super().run(result)
+        
+        # Return the buffer to its original state.
+        finally:
+            result.buffer = original_buffer
+            optuna.logging.set_verbosity(original_verbosity)
+
+
     @classmethod
     def tearDownClass(cls):
         pycache = Path('__pycache__')
@@ -129,4 +159,14 @@ class TestTrainingIntegration(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument(
+        "--show-output",
+        action="store_true",
+    )
+    args, unittest_args = parser.parse_known_args()
+
+    if args.show_output:
+        TestTrainingIntegration.show_output = True
+
+    unittest.main(argv=[sys.argv[0], *unittest_args])
