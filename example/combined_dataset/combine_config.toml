@@ -1,0 +1,6 @@
+[paths]
+stats_files = [
+    "./data/R0.025/summary_stats.json",
+    "./data/R0.1/summary_stats.json"
+]
+output_dir  = "./data/"

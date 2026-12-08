@@ -93,7 +93,7 @@ class RolloutValidator:
 class LossMonitor:
     """Accumulates per-rollout losses over the validation set.
     
-    The loss of a rollout is the MSE averaged over species and rollout steps.
+    The loss of a rollout is the MAE averaged over species and rollout steps.
     Besides the mean over rollouts, the median and 95th percentile are reported
     so that a few badly diverging tracers do not hide the behaviour of the
     typical tracer.
@@ -111,16 +111,17 @@ class LossMonitor:
     
     def batch_starting(self, batch_size):
         self.num_rollouts += batch_size
-        self.running_l2 = 0.0
+        self.running_l1 = 0.0
         self.num_steps = 0
     
     
     def record(self, y_pred, y_targ):
         self.num_steps += 1
-        # Per-rollout MSE (mean over species) for this step: [batch].
-        self.running_l2 = self.running_l2 + ((y_pred - y_targ)**2).mean(dim=1)
+        # Per-rollout MAE (mean over species) for this step: [batch].
+        abs_error = (y_pred - y_targ).abs()
+        self.running_l1 += abs_error.mean(dim=1)
         
-        l_inf = torch.max(torch.abs(y_pred - y_targ)).item()
+        l_inf = abs_error.max().item()
         if l_inf != l_inf:      # NaN: a diverged rollout, count as infinite.
             l_inf = float('inf')
         if l_inf > self.l_inf:
@@ -128,14 +129,14 @@ class LossMonitor:
     
     
     def batch_ending(self):
-        self.rollout_losses.append((self.running_l2 / self.num_steps).cpu())
+        self.rollout_losses.append((self.running_l1 / self.num_steps).cpu())
         self.curr_batch += 1
         
         curr_batch = self.curr_batch
         if (curr_batch % 2 == 0):
             running = torch.cat(self.rollout_losses).mean().item()
             message = f'\r[Valid batch {self.curr_batch}/{self.num_batches}]'
-            message += f'[L2 = {running:0.4e}]'
+            message += f'[L1 = {running:0.4e}]'
             message += f'[L_inf = {self.l_inf:0.4e}]'
             print(message, end='')
     

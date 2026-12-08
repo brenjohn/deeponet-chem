@@ -1,0 +1,40 @@
+[paths]
+output_dir = "training_run"
+
+[model]
+output_size       = 14
+branch_input_size = 14
+trunk_input_size  = 7
+latent_size       = 64
+branch_size       = 256
+branch_layers     = 2
+trunk_size        = 128
+trunk_layers      = 2
+activation        = 'selu'
+residual_offset   = 0
+trunk_out_act     = true
+
+[training]
+# model_checkpoint     = "training_run/checkpoints/current_model/model.pt"
+# optimizer_checkpoint = "training_run/checkpoints/current_model/optimizer.pt"
+variant       = 'fixed_step'
+learning_rate = 2.15e-05
+weight_decay  = 8.87e-4
+batch_size    = 256
+num_epochs    = 350
+primary_loss  = 'full_rollout_median_loss'
+data_dirs     = ["./data/R0.1"]
+
+[[training.validators]]
+type       = 'Rollout'
+name       = 'full_rollout'
+data_dir   = "./data/R0.1"
+valid_data = "valid.npy"
+
+[[training.validators]]
+type          = 'Rollout'
+name          = 'short_rollout'
+data_dir      = "./data/R0.1"
+valid_data    = "valid.npy"
+rollout_steps = 5
+max_samples   = 30000

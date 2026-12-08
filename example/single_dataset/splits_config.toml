@@ -1,0 +1,11 @@
+[paths]
+benchmark_root = "../../data/nelson_pdfac_charge"
+raw_data    = "piecewise_constant/R0.1_M6_trace_cells.npy"
+metadata    = "piecewise_constant/R0.1_M6_trace_cells.toml"
+output_dir  = "./data/R0.1"
+
+[split_parameters]
+num_bins    = 10
+train_ratio = 0.7
+valid_ratio = 0.2
+seed        = 42
