@@ -1,8 +1,4 @@
 [paths]
-data_dir      = "./data/"
-metadata_file = "metadata.json"
-train_data    = "train_dataset.npy"
-valid_data    = "valid_dataset.npy"
 output_dir    = "restart_run"
 
 [model]
@@ -26,13 +22,18 @@ weight_decay  = 1.7190e-3
 batch_size    = 128
 num_epochs    = 2
 primary_loss  = 'full_rollout_average_loss'
+data_dirs = ["./data/"]
 
 [[training.validators]]
 type = 'Rollout'
 name = 'full_rollout'
+data_dir   = "./data/"
+valid_data = "valid.npy"
 
 [[training.validators]]
 type = 'Rollout'
 name = 'short_rollout'
 rollout_steps = 5
 max_samples = 30000
+data_dir   = "./data/"
+valid_data = "valid.npy"

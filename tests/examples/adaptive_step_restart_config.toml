@@ -1,8 +1,4 @@
 [paths]
-data_dir      = "./data/"
-metadata_file = "metadata.json"
-train_data    = "train_dataset.npy"
-valid_data    = "valid_dataset.npy"
 output_dir    = "restart_run"
 
 [model]
@@ -24,5 +20,10 @@ learning_rate = 4.6555e-4
 weight_decay  = 1.7190e-3
 batch_size    = 512
 num_epochs    = 2
-validators    = ['OneStep']
 primary_loss  = 'one_step_loss'
+data_dirs = ["./data/"]
+
+[[training.validators]]
+type       = 'OneStep'
+data_dir   = "./data/"
+valid_data = "valid.npy"

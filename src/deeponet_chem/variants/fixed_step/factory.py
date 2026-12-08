@@ -19,13 +19,15 @@ class FixedStepFactory:
     
     def get_dataset(self, data_path, metadata, train_cfg):
         rollout_steps = train_cfg.get('rollout_steps', 5)
-        return RolloutDataset(data_path, metadata, rollout_steps)
+        n_params = metadata['source']['n_params']
+        return RolloutDataset(data_path, n_params, rollout_steps)
     
     
     def get_validator(self, validator_cfg, valid_data, metadata):
         validator_type = validator_cfg['type']
         constructor = VALIDATORS[validator_type]
-        return constructor(valid_data, metadata, **validator_cfg)
+        n_params = metadata['source']['n_params']
+        return constructor(valid_data, n_params, **validator_cfg)
     
     
     def get_loss_function(self):

@@ -5,10 +5,6 @@ num_trials = 2
 storage    = "./optuna_journal.log"
 
 [paths]
-data_dir      = "./data/"
-metadata_file = "metadata.json"
-train_data    = "train_dataset.npy"
-valid_data    = "valid_dataset.npy"
 
 [model]
 output_size       = 14
@@ -20,10 +16,13 @@ residual_offset   = 0
 variant      = 'fixed_step'
 num_epochs   = 2
 primary_loss  = 'full_rollout_median_loss'
+data_dirs = ["./data/"]
 
 [[training.validators]]
 type = 'Rollout'
 name = 'full_rollout'
+data_dir   = "./data/"
+valid_data = "valid.npy"
 
 [search_space]
 activation    = { type = "categorical", choices = ["tanh", "gelu"] }

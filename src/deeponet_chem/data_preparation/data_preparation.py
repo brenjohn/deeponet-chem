@@ -10,7 +10,6 @@ import json
 import numpy as np
 
 from pathlib import Path
-from .data_stats import compute_stats
 from .normalization import build_normalizer
 
 
@@ -45,9 +44,9 @@ def prepare_datasets(config):
     valid_inds = np.asarray(splits["valid_inds"], dtype=np.intp)
     test_inds  = np.asarray(splits["test_inds"], dtype=np.intp)
     
-    summary_stats = compute_stats(
-        tracer_data, train_inds, n_params, n_species
-    )
+    stats_file = Path(paths['summary_stats'])
+    with open(stats_file, 'r') as file:
+        summary_stats = json.load(file)
     normalization = {'method' : method, 'training_stats' : summary_stats}
     normalizer = build_normalizer(normalization)
     

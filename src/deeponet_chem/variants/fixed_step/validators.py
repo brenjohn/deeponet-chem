@@ -7,7 +7,9 @@ Created on Sun Oct 11 17:16:36 2026
 """
 
 import torch
+import numpy as np
 
+from torch.utils.data import Subset
 from torch.utils.data import DataLoader
 from .dataset import RolloutDataset
 
@@ -20,25 +22,32 @@ class RolloutValidator:
     def __init__(
             self, 
             valid_data_path, 
-            metadata,
+            n_params,
             name,
             rollout_steps = 0,
+            max_samples = None,
             **kwargs
         ):
         self.valid_data_path = valid_data_path
-        self.metadata        = metadata
         self.name            = name
-        
-        if rollout_steps:
-            self.rollout_steps = rollout_steps
-        else:
-            self.rollout_steps = metadata['num_hydro_steps']
+        self.rollout_steps   = rollout_steps
 
         valid_dataset = RolloutDataset(
             dataset_path  = valid_data_path,
-            metadata      = metadata,
+            n_params      = n_params,
             rollout_steps = self.rollout_steps
         )
+        
+        # Cap the number of samples used.
+        if max_samples is not None:
+            if max_samples < 1:
+                raise ValueError("max_samples must be positive.")
+            if max_samples < len(valid_dataset):
+                rng = np.random.default_rng(42)
+                indices = rng.choice(
+                    len(valid_dataset), size=max_samples, replace=False
+                )
+                valid_dataset = Subset(valid_dataset, indices.tolist())
         
         self.data_loader = DataLoader(
             valid_dataset,

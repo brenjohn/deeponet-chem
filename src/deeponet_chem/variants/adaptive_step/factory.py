@@ -18,12 +18,12 @@ class OneStepFactory:
     
     
     def get_dataset(self, data_path, metadata, train_cfg):
-        num_tracers = metadata['num_train_tracers']
-        return OneStepTracerDataset(data_path, metadata, num_tracers)
+        return OneStepTracerDataset(data_path, metadata['source'])
     
     
-    def get_validator(self, name, valid_data, metadata):
-        return VALIDATORS[name](valid_data, metadata)
+    def get_validator(self, validator_cfg, valid_data, metadata):
+        constructor = VALIDATORS[validator_cfg['type']]
+        return constructor(valid_data, metadata['source'])
     
     
     def get_loss_function(self):
