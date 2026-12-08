@@ -1,0 +1,8 @@
+[paths]
+benchmark_root = "../../data/nelson_pdfac_charge"
+manifest       = "./data/R0.1/dataset_manifest.json"
+output_dir     = "./data/R0.1"
+summary_stats  = "./data/summary_stats.json"
+
+[normalization]
+method = "log_minmax"

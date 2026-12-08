@@ -7,6 +7,8 @@ Created on Wed Oct  7 15:31:42 2026
 """
 
 import json
+import shutil
+import tomllib
 from pathlib import Path
 
 import torch
@@ -14,6 +16,7 @@ import torch.optim as optim
 
 from torch.utils.data import DataLoader
 from torch.optim.lr_scheduler import ReduceLROnPlateau
+from torch.utils.data import ConcatDataset
 
 from .trainer import Trainer
 from .deep_o_net import DeepONet
@@ -21,47 +24,53 @@ from ..variants import VARIANT_FACTORIES
 
 
 
-def setup_train_components(paths, train_cfg):
+def setup_train_components(train_cfg):
     """
     """
     variant = train_cfg['variant']
     variant_factory = VARIANT_FACTORIES[variant]()
     
-    data_dir = Path(paths.get("data_dir", "."))
-    metadata_path = data_dir / paths["metadata_file"]
-    with open(metadata_path, 'r') as file:
-        metadata = json.load(file)
-    
-    train_dataset = variant_factory.get_dataset(
-        data_dir / paths["train_data"],
-        metadata,
-        train_cfg
-    )
+    datasets = []
+    for data_dir in train_cfg['data_dirs']:
+        data_dir = Path(data_dir)
+        
+        with open(data_dir / 'dataset_manifest.json', 'r') as file:
+            metadata = json.load(file)
+            
+        dataset = variant_factory.get_dataset(
+            data_dir / 'train.npy',
+            metadata,
+            train_cfg
+        )
+        datasets.append(dataset)
+        
+    train_dataset = ConcatDataset(datasets)
     
     train_loader = DataLoader(
         train_dataset,
         batch_size = train_cfg["batch_size"],
         shuffle    = train_cfg.get("shuffle_train", True),
     )
+    
     loss = variant_factory.get_loss_function()
     return train_loader, loss
 
 
 
-def setup_validators(paths, train_cfg):
+def setup_validators(train_cfg):
     variant = train_cfg['variant']
     variant_factory = VARIANT_FACTORIES[variant]()
     validators = []
     
-    data_dir = Path(paths.get("data_dir", "."))
-    valid_data = data_dir / paths["valid_data"]
-    metadata_path = data_dir / paths["metadata_file"]
-    with open(metadata_path, 'r') as file:
-        metadata = json.load(file)
-    
-    for name in train_cfg['validators']:
-        validator = variant_factory.get_validator(name, valid_data, metadata)
-        validators.append(validator)
+    for validator_cfg in train_cfg['validators']:
+        data_dir = Path(validator_cfg['data_dir'])
+        valid_data = data_dir / validator_cfg["valid_data"]
+        with open(data_dir / 'dataset_manifest.json', 'r') as file:
+            metadata = json.load(file)
+        
+        validators.append(
+            variant_factory.get_validator(validator_cfg, valid_data, metadata)
+        )
     
     return validators
 
@@ -113,8 +122,8 @@ def setup_trainer(paths, model_cfg, train_cfg):
     print(f"Using device: {device}")
 
     model                = setup_model(model_cfg, train_cfg, device)
-    train_loader, loss   = setup_train_components(paths, train_cfg)
-    validators           = setup_validators(paths, train_cfg)
+    train_loader, loss   = setup_train_components(train_cfg)
+    validators           = setup_validators(train_cfg)
     optimizer, scheduler = setup_optimizer(model, train_cfg, device)
 
     # Initialize Trainer and Run
@@ -131,15 +140,35 @@ def setup_trainer(paths, model_cfg, train_cfg):
 
 
 
-def start_training_run(paths, model_cfg, train_cfg):
+def start_training_run(cfg_file):
     """
     """
+    paths, model_cfg, train_cfg, checkpoint_dir = load_run_config(cfg_file)
     trainer = setup_trainer(paths, model_cfg, train_cfg)
 
-    out_dir = Path(paths.get("output_dir", "."))
-    save_path = out_dir / paths.get("checkpoints", "./checkpoints")
     print(f"Starting training for {train_cfg['num_epochs']} epochs...")
     trainer.run(
         num_epochs = train_cfg["num_epochs"], 
-        save_path  = Path(save_path)
+        save_path  = checkpoint_dir
     )
+
+
+
+def load_run_config(cfg_file):
+    """Reads the training config file, creates the output directory, copies
+    the config file and returns its contents.
+    """
+    with open(cfg_file, "rb") as f:
+        cfg = tomllib.load(f)
+        
+    paths     = cfg["paths"]
+    model_cfg = cfg["model"]
+    train_cfg = cfg["training"]
+        
+    out_dir = Path(paths.get("output_dir", "."))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(cfg_file, out_dir / 'config_used.toml')
+    
+    checkpoint_dir = out_dir / "checkpoints"
+    return paths, model_cfg, train_cfg, Path(checkpoint_dir)
+    

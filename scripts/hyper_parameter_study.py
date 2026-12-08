@@ -20,7 +20,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--config",
         type=Path,
-        default=Path("../example/tune_config.toml"),
+        default=Path("./tune_config.toml"),
         help="Path to tuning TOML configuration file",
     )
     args = parser.parse_args()

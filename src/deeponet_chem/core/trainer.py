@@ -115,7 +115,7 @@ class Trainer:
         
         for epoch in range(num_epochs):
             epoch_metadata, message = self.run_epoch()
-            print(f"\r[Epoch {epoch}/{num_epochs}]" + message)
+            print(f"\r[Epoch {epoch}/{num_epochs}]" + message + '\n')
             
             primary_loss = epoch_metadata[self.primary_loss]
             self.update_history(epoch_metadata)

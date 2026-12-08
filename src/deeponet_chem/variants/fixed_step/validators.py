@@ -7,8 +7,9 @@ Created on Sun Oct 11 17:16:36 2026
 """
 
 import torch
-import torch.nn as nn
+import numpy as np
 
+from torch.utils.data import Subset
 from torch.utils.data import DataLoader
 from .dataset import RolloutDataset
 
@@ -18,15 +19,35 @@ class RolloutValidator:
     """
     """
     
-    def __init__(self, valid_data_path, metadata):
+    def __init__(
+            self, 
+            valid_data_path, 
+            n_params,
+            name,
+            rollout_steps = 0,
+            max_samples = None,
+            **kwargs
+        ):
         self.valid_data_path = valid_data_path
-        self.metadata = metadata
+        self.name            = name
+        self.rollout_steps   = rollout_steps
 
         valid_dataset = RolloutDataset(
             dataset_path  = valid_data_path,
-            metadata      = metadata,
-            rollout_steps = metadata['num_hydro_steps']
+            n_params      = n_params,
+            rollout_steps = self.rollout_steps
         )
+        
+        # Cap the number of samples used.
+        if max_samples is not None:
+            if max_samples < 1:
+                raise ValueError("max_samples must be positive.")
+            if max_samples < len(valid_dataset):
+                rng = np.random.default_rng(42)
+                indices = rng.choice(
+                    len(valid_dataset), size=max_samples, replace=False
+                )
+                valid_dataset = Subset(valid_dataset, indices.tolist())
         
         self.data_loader = DataLoader(
             valid_dataset,
@@ -40,7 +61,7 @@ class RolloutValidator:
     def validate(self, model, device):
         """
         """
-        loss_monitor = LossMonitor(self.num_batches)
+        loss_monitor = LossMonitor(self.num_batches, self.name)
         
         with torch.no_grad():
             for batch in self.data_loader:
@@ -70,40 +91,52 @@ class RolloutValidator:
     
     
 class LossMonitor:
+    """Accumulates per-rollout losses over the validation set.
     
-    def __init__(self, num_batches):
+    The loss of a rollout is the MAE averaged over species and rollout steps.
+    Besides the mean over rollouts, the median and 95th percentile are reported
+    so that a few badly diverging tracers do not hide the behaviour of the
+    typical tracer.
+    """
+    
+    def __init__(self, num_batches, name):
         self.num_batches  = num_batches
+        self.name         = name
         self.num_rollouts = 0
         self.curr_batch   = 0
         
-        self.loss_fn = nn.MSELoss()
-        self.average_l2 = 0.0
+        self.rollout_losses = []
         self.l_inf = 0.0
     
     
     def batch_starting(self, batch_size):
         self.num_rollouts += batch_size
-        self.running_l2 = 0.0
+        self.running_l1 = 0.0
         self.num_steps = 0
     
     
     def record(self, y_pred, y_targ):
         self.num_steps += 1
-        self.running_l2 += self.loss_fn(y_pred, y_targ).item()
+        # Per-rollout MAE (mean over species) for this step: [batch].
+        abs_error = (y_pred - y_targ).abs()
+        self.running_l1 += abs_error.mean(dim=1)
         
-        l_inf = torch.max(torch.abs(y_pred - y_targ)).item()
+        l_inf = abs_error.max().item()
+        if l_inf != l_inf:      # NaN: a diverged rollout, count as infinite.
+            l_inf = float('inf')
         if l_inf > self.l_inf:
             self.l_inf = l_inf
     
     
     def batch_ending(self):
-        self.average_l2 += self.running_l2 / self.num_steps
+        self.rollout_losses.append((self.running_l1 / self.num_steps).cpu())
         self.curr_batch += 1
         
         curr_batch = self.curr_batch
         if (curr_batch % 2 == 0):
+            running = torch.cat(self.rollout_losses).mean().item()
             message = f'\r[Valid batch {self.curr_batch}/{self.num_batches}]'
-            message += f'[L2 = {self.average_l2/(self.num_rollouts):0.4e}]'
+            message += f'[L1 = {running:0.4e}]'
             message += f'[L_inf = {self.l_inf:0.4e}]'
             print(message, end='')
     
@@ -111,11 +144,26 @@ class LossMonitor:
     def report(self):
         print('\r', end='')
         
-        self.average_l2 /= self.num_rollouts
-        valid_message  = f"[Rollout Loss: {self.average_l2:.6e}]"
+        losses = torch.cat(self.rollout_losses).double()
+        
+        # Diverged rollouts can give NaN/inf losses. torch.median and 
+        # torch.quantile return NaN if any element is NaN, so treat non-finite 
+        # losses as +inf, which sorts last and leaves the robust statistics of 
+        # the healthy tracers intact.
+        losses  = torch.nan_to_num(losses, nan=float('inf'))
+        average = losses.mean().item()
+        median  = losses.median().item()
+        p95     = torch.quantile(losses, 0.95, interpolation='higher').item()
+        
+        name = self.name
+        valid_message  = f"\n[{name} average: {average:.3e}]"
+        valid_message += f"[{name} median: {median:.3e}]"
+        valid_message += f"[{name} p95: {p95:.3e}]"
         valid_metadata = {
-            'rollout_average_loss' : self.average_l2,
-            'rollout_max_loss' : self.l_inf,
+            name + '_average_loss' : average,
+            name + '_median_loss'  : median,
+            name + '_p95_loss'     : p95,
+            name + '_max_loss'     : self.l_inf,
         }
         return valid_metadata, valid_message
 

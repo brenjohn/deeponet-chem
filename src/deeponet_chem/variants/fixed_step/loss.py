@@ -12,7 +12,7 @@ import torch.nn as nn
 class RolloutLoss:
     
     def __init__(self):
-        self.loss_fn = nn.MSELoss()
+        self.loss_fn = nn.L1Loss()
 
 
     def __call__(self, model, batch, device):

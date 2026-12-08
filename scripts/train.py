@@ -6,11 +6,9 @@ Created on Wed Oct  7 11:13:30 2026
 @author: jbrennan
 """
 
-import tomllib
 import argparse
 
 from pathlib import Path
-
 from deeponet_chem import start_training_run
 
 
@@ -22,15 +20,11 @@ def parse_args():
         "--config",
         type=Path,
         default=Path("./train_config.toml"),
-        help="Path to TOML configuration file (default: train.toml)",
+        help="Path to TOML configuration file (default: train_config.toml)",
     )
     return parser.parse_args()
 
 
 if __name__ == "__main__":
-    # Load TOML Configuration
     args = parse_args()
-    with open(args.config, "rb") as f:
-        cfg = tomllib.load(f)
-
-    start_training_run(cfg["paths"], cfg["model"], cfg["training"])
+    start_training_run(args.config)

@@ -6,7 +6,9 @@ Created on Sun Oct 11 11:04:42 2026
 @author: jbrennan
 """
 
+import argparse
 import os
+import sys
 import tomllib
 import shutil
 import tempfile
@@ -14,20 +16,48 @@ import unittest
 
 from pathlib import Path
 
+import optuna
+
 from deeponet_chem import start_hpo_study
 from deeponet_chem import start_training_run
 from deeponet_chem import generate_mock_dataset
 
 
 class TestTrainingIntegration(unittest.TestCase):
-    
-    @classmethod
-    def setUpClass(cls):
-        # TODO: get this to work.
-        # Use `SHOW_TEST_OUTPUT=1 python -m unittest` to show test std output.
-        cls.show_output = os.getenv('SHOW_TEST_OUTPUT', '0') == '1'
-    
-    
+
+    show_output = os.getenv('SHOW_TEST_OUTPUT') == '1'
+
+
+    def run(self, result=None):
+        """Buffer test output unless live progress is requested."""
+        
+        if result is None:
+            result = self.defaultTestResult()
+
+        # If user wants the output to be printed, run with the unittest result
+        # object as normal.
+        original_buffer = result.buffer
+        if self.show_output and not original_buffer:
+            return super().run(result)
+
+        # Suppress Optuna output. Note, Optuna keeps a reference to stderr 
+        # outside unittest's buffer, so we turn off those messages by setting 
+        # the verbosity to WARNING.
+        original_verbosity = optuna.logging.get_verbosity()
+        quiet_verbosity    = max(original_verbosity, optuna.logging.WARNING)
+        optuna.logging.set_verbosity(quiet_verbosity)
+        
+        # Buffer the test output to capture it and show it if a test fails.
+        result.buffer = True
+        try:
+            return super().run(result)
+        
+        # Return the buffer to its original state.
+        finally:
+            result.buffer = original_buffer
+            optuna.logging.set_verbosity(original_verbosity)
+
+
     @classmethod
     def tearDownClass(cls):
         pycache = Path('__pycache__')
@@ -62,90 +92,52 @@ class TestTrainingIntegration(unittest.TestCase):
     def tearDown(self):
         os.chdir('..')
         self.temp_dir.cleanup()
+        
+        
+    def _run_smoketest(self, config_file):
+        with open(config_file, 'rb') as file:
+            config = tomllib.load(file)
+            paths  = config['paths']
+        
+        start_training_run(config_file)
+        
+        # Assertions to verify correct execution and checkpoint creation.
+        checkpoint_path = Path(paths['output_dir']) / 'checkpoints'
+        self.assertTrue(
+            checkpoint_path.exists(),
+            "Checkpoints root directory was not created."
+        )
+        
+        checkpoint_dirs = list(checkpoint_path.glob('best_model_*'))
+        self.assertTrue(
+            len(checkpoint_dirs) > 0,
+            "No checkpoint subdirectories found."
+        )
+        
     
     
     def test_fixed_step_training(self):
         """Smoke test to run a couple of epochs with mock data."""
         
-        with open('../examples/fixed_step_config.toml', 'rb') as file:
-            config = tomllib.load(file)
-            
-        # Run training loop.
-        paths     = config['paths']
-        model_cfg = config['model']
-        train_cfg = config['training']
-        start_training_run(paths, model_cfg, train_cfg)
+        # Test training.
+        config_file = Path('../examples/fixed_step_config.toml')
+        self._run_smoketest(config_file)
         
-        # Assertions to verify correct execution and checkpoint creation.
-        checkpoint_path = Path(paths['checkpoints'])
-        self.assertTrue(
-            checkpoint_path.exists(),
-            "Checkpoints root directory was not created."
-        )
-        
-        checkpoint_dirs = list(checkpoint_path.glob('best_model_*'))
-        self.assertTrue(
-            len(checkpoint_dirs) > 0,
-            "No checkpoint subdirectories found."
-        )
-        
-        # Test restarting from a checkpoint.
-        restart_checkpoint_path = Path("restart_checkpoint")
-        checkpoint_path = checkpoint_dirs[0]
-        train_cfg = train_cfg | {
-            'model_checkpoint'     : checkpoint_path / 'model.pt',
-            'optimizer_checkpoint' : checkpoint_path / 'optimizer.pt'
-        }
-        paths['checkpoints'] = restart_checkpoint_path
-        start_training_run(paths, model_cfg, train_cfg)
-        
-        # Assert correct execution and checkpoint creation.
-        self.assertTrue(
-            restart_checkpoint_path.exists(),
-            "Restart checkpoint path was not created."
-        )
+        # Test restarting.
+        config_file = Path('../examples/fixed_step_restart_config.toml')
+        self._run_smoketest(config_file)
         
         
     def test_adaptive_step_training(self):
         """Smoke test to run a couple of epochs with mock data."""
         
-        with open('../examples/adaptive_step_config.toml', 'rb') as file:
-            config = tomllib.load(file)
+        # Test training.
+        config_file = Path('../examples/adaptive_step_config.toml')
+        self._run_smoketest(config_file)
         
-        # Run training loop.
-        paths     = config['paths']
-        model_cfg = config['model']
-        train_cfg = config['training']
-        start_training_run(paths, model_cfg, train_cfg)
-        
-        # Assertions to verify correct execution and checkpoint creation.
-        checkpoint_path = Path(paths['checkpoints'])
-        self.assertTrue(
-            checkpoint_path.exists(),
-            "Checkpoints root directory was not created."
-        )
-        
-        checkpoint_dirs = list(checkpoint_path.glob('best_model_*'))
-        self.assertTrue(
-            len(checkpoint_dirs) > 0,
-            "No checkpoint subdirectories found."
-        )
-        
-        # Test restarting from a checkpoint.
-        restart_checkpoint_path = Path("restart_checkpoint")
-        checkpoint_path = checkpoint_dirs[0]
-        train_cfg = train_cfg | {
-            'model_checkpoint'     : checkpoint_path / 'model.pt',
-            'optimizer_checkpoint' : checkpoint_path / 'optimizer.pt'
-        }
-        paths['checkpoints'] = restart_checkpoint_path
-        start_training_run(paths, model_cfg, train_cfg)
-        
-        # Assert correct execution and checkpoint creation.
-        self.assertTrue(
-            restart_checkpoint_path.exists(),
-            "Restart checkpoint path was not created."
-        )
+        # Test restarting.
+        config_file = Path('../examples/adaptive_step_restart_config.toml')
+        self._run_smoketest(config_file)
         
         
     def test_hpo(self):
@@ -167,4 +159,14 @@ class TestTrainingIntegration(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument(
+        "--show-output",
+        action="store_true",
+    )
+    args, unittest_args = parser.parse_known_args()
+
+    if args.show_output:
+        TestTrainingIntegration.show_output = True
+
+    unittest.main(argv=[sys.argv[0], *unittest_args])

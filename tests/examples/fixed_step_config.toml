@@ -1,9 +1,5 @@
 [paths]
-data_dir      = "./data/"
-metadata_file = "metadata.json"
-train_data    = "train_dataset.npy"
-valid_data    = "valid_dataset.npy"
-checkpoints   = "best_model.pth"
+output_dir    = "test_run"
 
 [model]
 output_size       = 14
@@ -15,6 +11,7 @@ branch_layers     = 2
 trunk_size        = 32 
 trunk_layers      = 2
 activation        = 'gelu'
+residual_offset   = 0
 
 [training]
 variant       = 'fixed_step'
@@ -22,5 +19,19 @@ learning_rate = 4.6555e-4
 weight_decay  = 1.7190e-3
 batch_size    = 128
 num_epochs    = 2
-validators    = ['Rollout']
-primary_loss  = 'rollout_average_loss'
+primary_loss  = 'full_rollout_average_loss'
+data_dirs = ["./data/"]
+
+[[training.validators]]
+type = 'Rollout'
+name = 'full_rollout'
+data_dir   = "./data/"
+valid_data = "valid.npy"
+
+[[training.validators]]
+type = 'Rollout'
+name = 'short_rollout'
+rollout_steps = 5
+max_samples = 30000
+data_dir   = "./data/"
+valid_data = "valid.npy"
